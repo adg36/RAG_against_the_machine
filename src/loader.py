@@ -14,7 +14,9 @@ def load_rag_dataset(filepath: str) -> RagDataset:
         ) from e
     except FileNotFoundError as e:
         raise LoadingError(
-            "Dataset file could not be found."
+            "Dataset file could not be found. "
+            "Have you tried running index first?\n"
+            "If you have, please make sure the datasets are inside the data/ directory."
         ) from e
 
     try:

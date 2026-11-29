@@ -10,6 +10,8 @@ def evaluate(student_search_results_path: str, dataset_path: str) -> None:
     sr_path = Path(student_search_results_path)
     ds_path = Path(dataset_path)
 
+    # Check if dataset_path is an UnansweredQuestions file, raise error if yes
+
     try:
         results_json = sr_path.read_text()
         dataset_json = ds_path.read_text()

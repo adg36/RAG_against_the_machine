@@ -14,13 +14,23 @@ def answer(query: str, k: int) -> None:
         dtype="auto",
         device="cpu",
     )
-    print("Successfully loaded model and tokenizer.")
+
+    prompt = build_prompt(query)
 
     messages = [
-        {"role": "user", "content": f"{query}/no_think"},
+        {"role": "user", "content": prompt},
     ]
     messages = generator(messages, max_new_tokens=3000)[0]["generated_text"]
     print(messages[-1]["content"])
 
 
+def build_prompt(query: str) -> str:
 
+    # speak English
+    # consider supplied context (sources)
+    # answer concisely and directly to the question
+    # if context is insufficient, say so
+
+    prompt = query
+
+    return prompt

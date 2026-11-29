@@ -5,6 +5,7 @@ from langchain_core.documents import Document
 from typing_extensions import List
 from .arg_validation import validate_int_input
 from .chunk import compute_chunk_overlap, perform_doc_chunking
+from .exceptions import LoadingError
 from .tokenizer import tokenize
 
 
@@ -29,6 +30,12 @@ def index(max_chunk_size: int) -> None:
 
     all_filepaths = get_filepaths(corpus)
 
+    if not all_filepaths:
+        raise LoadingError(
+            "Unable to load the corpus. "
+            "Please install the corpus before running index."
+        )
+    
     collection: List[Document] = []
 
     t = tqdm(
