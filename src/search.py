@@ -5,27 +5,9 @@ from typing_extensions import List
 from tqdm import tqdm
 from .arg_validation import validate_int_input
 from .exceptions import LoadingError, ParseError
-from .loader import load_rag_dataset
+from .loader import load_index, load_rag_dataset
 from .models import MinimalSearchResults, MinimalSource, StudentSearchResults
 from .tokenizer import tokenize
-
-
-def load_index():
-    if not os.path.exists("data/processed/"):
-        raise LoadingError("Unable to find data/processed/ directory. "
-                           "Run the index command first.")
-    try:
-        reloaded_retriever = bm25s.BM25.load(
-            "data/processed/", load_corpus=True)
-    except FileNotFoundError:
-        raise LoadingError("No index found in data/processed/. "
-                            "Run the command index again.")
-    except PermissionError:
-        raise LoadingError("Index file does not have the required permissions")
-    if reloaded_retriever.corpus is None:
-        raise LoadingError("The index in data/processed/ has no chunk data. "
-                            "Run the command index again.")
-    return reloaded_retriever
 
 
 def search(query: str, k: int) -> None:

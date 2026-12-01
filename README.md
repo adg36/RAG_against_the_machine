@@ -38,6 +38,7 @@ https://www.meilisearch.com/blog/rag-indexing
 * Answer
 	- https://docs.astral.sh/uv/guides/integration/pytorch/
 	- https://huggingface.co/Qwen/Qwen3-0.6B
+	- https://neurlcreators.substack.com/p/llms-you-can-run-on-your-cpu-without
 
 
 ### System architecture
