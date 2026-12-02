@@ -2,7 +2,7 @@ import bm25s
 import os
 from pydantic import ValidationError
 from .exceptions import LoadingError
-from .models import RagDataset
+from .models import RagDataset, StudentSearchResults
 
 
 def load_rag_dataset(filepath: str) -> RagDataset:
@@ -32,6 +32,34 @@ def load_rag_dataset(filepath: str) -> RagDataset:
         ) from e
 
     return validated_dataset
+
+
+def load_student_search_results(filepath: str) -> StudentSearchResults:
+
+    try:
+        with open(filepath, "r") as file:
+            json_results = file.read()
+    except PermissionError as e:
+        raise LoadingError(
+            "Dataset file does not have reading permissions."
+        ) from e
+    except FileNotFoundError as e:
+        raise LoadingError(
+            "Search results file could not be found. "
+            "Have you tried running index and search first?"
+        ) from e
+
+    try:
+        validated_results = StudentSearchResults.model_validate_json(json_results)
+    except ValidationError as e:
+        print(f"{e.error_count()} error(s) detected:")
+        for error in e.errors():
+            print(error['msg'], error['type'])
+        raise LoadingError(
+            "Could not validate JSON file."
+        ) from e
+
+    return validated_results
 
 
 def load_index():

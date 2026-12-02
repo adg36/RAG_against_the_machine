@@ -1,8 +1,13 @@
 from bm25s import BM25
+from pathlib import Path
+from tqdm import tqdm
 from transformers import pipeline
+from typing_extensions import List
+import re
 from .arg_validation import validate_int_input
-from .exceptions import ParseError
-from .loader import load_index
+from .exceptions import ParseError, LoadingError
+from .loader import load_index, load_student_search_results
+from .models import MinimalAnswer, StudentSearchResultsAndAnswer
 from .tokenizer import tokenize
 
 
@@ -47,13 +52,86 @@ def answer(query: str, k: int) -> None:
     )
 
     prompt = build_prompt(context, query)
-    print(f"Augmented prompt:\n{prompt}\n")
 
     messages = [
         {"role": "user", "content": f"{prompt} /no_think"},
     ]
-    messages = generator(messages, max_new_tokens=100)[0]["generated_text"]
-    print(messages[-1]["content"])
+    messages = generator(messages, max_new_tokens=256)[0]["generated_text"]
+
+    answer = messages[-1]["content"]
+    no_think_answer = re.sub("<think>.*?</think>", "", answer, flags=re.DOTALL)
+    clean_answer = no_think_answer.strip()
+
+    print(clean_answer)
+
+
+def answer_dataset(
+        student_search_results_path: str,
+        save_directory: str
+        ) -> None:
+    student_search_results = load_student_search_results(
+        student_search_results_path)
+    output_dir: Path = Path(save_directory)
+    try:
+        output_dir.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        print("Error: path invalid or general system I/O error.")
+        raise LoadingError  #FILL IN THE REST
+    filename = Path(student_search_results_path).name
+
+    model_name = "Qwen/Qwen3-0.6B"
+
+    generator = pipeline(
+        "text-generation",
+        model_name,
+        dtype="auto",
+        device="cpu",
+    )
+
+    answers: List[MinimalAnswer] = []
+
+    for item in tqdm(student_search_results.search_results,
+                     bar_format="{desc}{percentage:3.0f}%|{bar:30}{r_bar}",
+                     desc=f"{'Answering:':<12}",
+                     unit=" questions"):
+        query = item.question
+        context = ""
+        for i, source in enumerate(item.retrieved_sources):
+            chunk = retrieve_chunk(
+                source.file_path,
+                source.first_character_index,
+                source.last_character_index)
+
+            context += f"\nSource {i + 1}:\n{chunk}\n"
+
+        prompt = build_prompt(context, query)
+
+        messages = [
+            {"role": "user", "content": f"{prompt} /no_think"},
+        ]
+        messages = generator(messages, max_new_tokens=256)[0]["generated_text"]
+
+        answer = messages[-1]["content"]
+        no_think_answer = re.sub("<think>.*?</think>", "", answer, flags=re.DOTALL)
+        clean_answer = no_think_answer.strip()
+        answer_result = MinimalAnswer(
+            question_id=item.question_id,
+            question=item.question,
+            retrieved_sources=item.retrieved_sources,
+            answer=clean_answer)
+        answers.append(answer_result)
+
+    output_text = StudentSearchResultsAndAnswer(
+        search_results=answers,
+        k=student_search_results.k)
+    filepath = output_dir / filename
+    json_text = output_text.model_dump_json(indent=2)
+    try:
+        filepath.write_text(json_text)
+    except PermissionError as e:
+        raise LoadingError("Cannot write to output file.") from e
+
+    print(f"Saved student_search_results_and_answer to {filepath}")
 
 
 def build_prompt(context: str, query: str) -> str:
