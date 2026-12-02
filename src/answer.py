@@ -1,3 +1,4 @@
+from bm25s import BM25
 from transformers import pipeline
 from .arg_validation import validate_int_input
 from .exceptions import ParseError
@@ -12,7 +13,7 @@ def answer(query: str, k: int) -> None:
         raise ParseError("Invalid argument. "
                          "The query must be a valid question.")
 
-    loaded_index = load_index()
+    loaded_index: BM25 = load_index()
 
     if k > len(loaded_index.corpus):
         k = len(loaded_index.corpus)
@@ -30,10 +31,11 @@ def answer(query: str, k: int) -> None:
         doc, score = results[0, i], scores[0, i]
         if i == 0 and score == 0:
             raise ParseError("Invalid query.")
-        context += (
-            f"Chunk {i + 1}:\n"
-            f"{doc['path']} [{doc['first_character_index']}:"
-            f"{doc['last_character_index']}]\n")
+        chunk = retrieve_chunk(
+            doc['path'],
+            doc['first_character_index'],
+            doc['last_character_index'])
+        context += f"\nSource {i + 1}:\n{chunk}\n"
 
     model_name = "Qwen/Qwen3-0.6B"
 
@@ -45,7 +47,7 @@ def answer(query: str, k: int) -> None:
     )
 
     prompt = build_prompt(context, query)
-    print("Augmented prompt: ", prompt)
+    print(f"Augmented prompt:\n{prompt}\n")
 
     messages = [
         {"role": "user", "content": f"{prompt} /no_think"},
@@ -56,12 +58,22 @@ def answer(query: str, k: int) -> None:
 
 def build_prompt(context: str, query: str) -> str:
 
-    instructions = ("Please answer the following query in English, "
-                    "considering the supplied context "
+    instructions = ("Instructions:\n"
+                    "Please answer the following query in English, "
+                    "based on the supplied sources "
                     "in a concise and direct manner. "
                     "If the context is insufficient, "
-                    "please say so.\n")
+                    "please say so.\n"
+                    "Context:\n")
 
-    prompt = instructions + context + query
+    prompt = instructions + context
+    prompt = f"{prompt}\nQuestion:\n{query}"
 
     return prompt
+
+
+def retrieve_chunk(path: str, start: int, end: int) -> str:
+    with open(path) as f:
+        text = f.read()
+        chunk = text[start:end]
+    return chunk

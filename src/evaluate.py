@@ -1,6 +1,5 @@
 from pathlib import Path
 from pydantic import ValidationError
-from typing_extensions import List
 from .exceptions import LoadingError, ParseError
 from .models import MinimalSource, RagDataset, StudentSearchResults
 
@@ -22,45 +21,47 @@ def evaluate(student_search_results_path: str, dataset_path: str) -> None:
     except PermissionError as e:
         raise LoadingError(
             "JSON file does not have the required permissions."
-        )
+        ) from e
     except OSError as e:
         raise LoadingError(
             "Unable to read JSON file."
-        )
+        ) from e
 
     try:
-        validated_results = StudentSearchResults.model_validate_json(results_json)
-        validated_dataset = RagDataset.model_validate_json(dataset_json)
+        val_results = StudentSearchResults.model_validate_json(results_json)
+        val_dataset = RagDataset.model_validate_json(dataset_json)
     except ValidationError as e:
         print("Student data is valid: False")
         raise ParseError(
             "Unable to validate JSON file against the pydantic models."
-        )
+        ) from e
     else:
         print("Student data is valid: True")
 
     relevant_items = 0
 
-    for i, result in enumerate(validated_results.search_results):
-        if result.question_id == validated_dataset.rag_questions[i].question_id:
+    for i, result in enumerate(val_results.search_results):
+        if result.question_id == val_dataset.rag_questions[i].question_id:
             max_iou = 0.0
             for source in result.retrieved_sources:
-                if source.file_path != validated_dataset.rag_questions[i].sources[0].file_path:
+                if source.file_path != val_dataset.rag_questions[i].sources[0].file_path:
                     continue
                 else:
-                    iou = compute_iou(source, validated_dataset.rag_questions[i].sources[0])
+                    iou = compute_iou(source, val_dataset.rag_questions[i].sources[0])
                     if iou > max_iou:
                         max_iou = iou
             if max_iou > 0.05:
                 relevant_items += 1
-    recall = relevant_items / len(validated_dataset.rag_questions) * 100
+    recall = relevant_items / len(val_dataset.rag_questions) * 100
     print("Evaluation Results\n"
           "=========================================\n"
-          f"Recall@{validated_results.k}: {recall:.3f}")
+          f"Recall@{val_results.k}: {recall:.3f}")
             # MAYBE PRESENT ALL K VALUES UNTIL THE K IN THE STUDENT SEARCH RESULT DOC
 
 
-def compute_iou(retrieved_source: MinimalSource, ground_truth: MinimalSource) -> float:
+def compute_iou(
+        retrieved_source: MinimalSource,
+        ground_truth: MinimalSource) -> float:
 
     r_start = retrieved_source.first_character_index
     r_end = retrieved_source.last_character_index

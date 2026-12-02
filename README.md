@@ -6,6 +6,32 @@
 
 ## Instructions
 
+## Storage configuration (42 workstations)
+
+Due to the limited storage quota in the home directory on 42 workstations, installing PyTorch and downloading the Qwen model may result in a `No space left on device` error.
+
+To avoid this issue, the package cache, model cache and virtual environment can be stored in `sgoinfre`.
+
+After cloning the repository, run the following commands from the project root:
+
+```bash
+export UV_CACHE_DIR=/sgoinfre/$USER/.cache/uv
+export HF_HOME=/sgoinfre/$USER/.cache/huggingface
+
+rm -rf .venv
+mkdir -p /sgoinfre/$USER/venvs/rag
+ln -s /sgoinfre/$USER/venvs/rag .venv
+
+uv sync
+```
+
+This creates a symbolic link from the project's `.venv` to a directory in `sgoinfre`, allowing dependencies to be stored outside the home directory while keeping the standard project structure.
+
+Once the setup is complete, all project commands can be executed normally using `uv run`.
+
+This configuration is only necessary on machines with limited home directory storage. On other machines, running `uv sync` is sufficient.
+
+
 ## Resources
 * Libraries
 		- Pathlib: https://docs.python.org/3/library/pathlib.html, https://www.tradingcode.net/python/pathlib-path-mkdir-method/
