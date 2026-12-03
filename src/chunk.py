@@ -43,7 +43,8 @@ def perform_doc_chunking(
 
     metadatas: Dict[Any, Any] = {"file_path": str(file_path)}
 
-    chunks = doc_splitter.create_documents([file_contents], [metadatas])
+    chunks: List[Document] = doc_splitter.create_documents(
+        [file_contents], [metadatas])
 
     get_end_index(chunks)
 

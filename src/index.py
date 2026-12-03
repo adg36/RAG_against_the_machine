@@ -9,10 +9,16 @@ from .exceptions import LoadingError
 from .tokenizer import tokenize
 
 
-corpus = Path("data/raw")
-
-
 def get_filepaths(corpus: Path) -> List[Path]:
+    """Recursively collect supported file paths from the corpus.
+
+    Args:
+        corpus: Root directory containing the source files.
+
+    Returns:
+        List of paths to Python, Markdown and plain text files.
+        An empty list if no supported files are found.
+    """
 
     all_filepaths: List[Path] = []
     all_filepaths.extend(list(corpus.rglob("*.py")))
@@ -23,6 +29,20 @@ def get_filepaths(corpus: Path) -> List[Path]:
 
 
 def index(max_chunk_size: int) -> None:
+    """Build and persist a BM25 index from the source corpus.
+
+    Discover supported files, split their contents into chunks,
+    tokenize the chunks and build a BM25 index. Save the index
+    and associated source metadata to the processed data directory.
+
+    Args:
+        max_chunk_size: Maximum chunk size in characters.
+
+    Raises:
+        LoadingError: If no supported files are found in the corpus.
+    """
+
+    corpus = Path("data/raw")
 
     validate_int_input(max_chunk_size, name="max_chunk_size")
 
@@ -43,19 +63,23 @@ def index(max_chunk_size: int) -> None:
         desc=f"{'Chunking:':<12}", total=len(all_filepaths), unit=" files")
 
     for filepath in all_filepaths:
-        text = filepath.read_text()
+        text = filepath.read_text(encoding="utf-8")
         if filepath.name.endswith(".py"):
             chunks = perform_doc_chunking(
                 text, filepath, "python", max_chunk_size, chunk_overlap)
-        elif filepath.name.endswith(".md"):
-            chunks = perform_doc_chunking(
-                text, filepath, "markdown", max_chunk_size, chunk_overlap)
         else:
             chunks = perform_doc_chunking(
                 text, filepath, "markdown", max_chunk_size, chunk_overlap)
         collection.extend(chunks)
         t.update(1)
     t.close()
+
+    if not collection:
+        raise LoadingError(
+                    "The collection seems to be empty. "
+                    "Please make sure the files in the corpus "
+                    "are not empty before running index."
+                )
 
     tokenized_collection: List[List[str]] = []
 
