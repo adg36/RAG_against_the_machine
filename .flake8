@@ -1,5 +1,7 @@
 [flake8]
 exclude =
+	./data,
+	./tests,
 	.venv,
 	__pycache__,
 	.mypy_cache,

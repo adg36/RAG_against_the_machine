@@ -1,5 +1,3 @@
-import bm25s
-import os
 from pathlib import Path
 from typing_extensions import List
 from tqdm import tqdm
@@ -47,8 +45,7 @@ def search_dataset(dataset_path: str, k: int, save_directory: str) -> None:
     try:
         output_dir.mkdir(parents=True, exist_ok=True)
     except OSError:
-        print(f"Error: path invalid or general system I/O error.")
-        raise LoadingError #FILL IN THE REST
+        raise LoadingError("Error: path invalid or general system I/O error.")
     filename = Path(dataset_path).name
 
     if k > len(loaded_index.corpus):
@@ -62,15 +59,10 @@ def search_dataset(dataset_path: str, k: int, save_directory: str) -> None:
                      unit=" questions"):
         query = item.question
         query_tokens = [tokenize(query)]
-        # if len(query_tokens) == 0:
-            # decide what to do for an empty question
         retrieved_sources: List[MinimalSource] = []
         results, scores = loaded_index.retrieve(query_tokens, k=k)
         for i in range(results.shape[1]):
-            doc, score = results[0, i], scores[0, i]
-            # if i == 0 and score == 0:
-                # decide what to do if the first result has score 0
-            # else:
+            doc, _ = results[0, i], scores[0, i]
             minimal_source = MinimalSource(
                 file_path=doc['path'],
                 first_character_index=doc['first_character_index'],

@@ -10,6 +10,9 @@ from .loader import load_index, load_student_search_results
 from .models import MinimalAnswer, StudentSearchResultsAndAnswer
 from .tokenizer import tokenize
 
+CONTEXT_WINDOW = 32768
+MAX_NEW_TOKENS = 256
+
 
 def answer(query: str, k: int) -> None:
 
@@ -28,20 +31,6 @@ def answer(query: str, k: int) -> None:
     if len(query_tokens) == 0:
         raise ParseError("Invalid query.")
 
-    results, scores = loaded_index.retrieve(query_tokens, k=k)
-
-    context = ""
-
-    for i in range(results.shape[1]):
-        doc, score = results[0, i], scores[0, i]
-        if i == 0 and score == 0:
-            raise ParseError("Invalid query.")
-        chunk = retrieve_chunk(
-            doc['path'],
-            doc['first_character_index'],
-            doc['last_character_index'])
-        context += f"\nSource {i + 1}:\n{chunk}\n"
-
     model_name = "Qwen/Qwen3-0.6B"
 
     generator = pipeline(
@@ -51,18 +40,8 @@ def answer(query: str, k: int) -> None:
         device="cpu",
     )
 
-    prompt = build_prompt(context, query)
-
-    messages = [
-        {"role": "user", "content": f"{prompt} /no_think"},
-    ]
-    messages = generator(messages, max_new_tokens=256)[0]["generated_text"]
-
-    answer = messages[-1]["content"]
-    no_think_answer = re.sub("<think>.*?</think>", "", answer, flags=re.DOTALL)
-    clean_answer = no_think_answer.strip()
-
-    print(clean_answer)
+    answer = generate_answer(generator, query, loaded_index, query_tokens, k)
+    print(answer)
 
 
 def answer_dataset(
@@ -76,7 +55,7 @@ def answer_dataset(
         output_dir.mkdir(parents=True, exist_ok=True)
     except OSError:
         print("Error: path invalid or general system I/O error.")
-        raise LoadingError  #FILL IN THE REST
+        raise LoadingError
     filename = Path(student_search_results_path).name
 
     model_name = "Qwen/Qwen3-0.6B"
@@ -109,10 +88,40 @@ def answer_dataset(
         messages = [
             {"role": "user", "content": f"{prompt} /no_think"},
         ]
-        messages = generator(messages, max_new_tokens=256)[0]["generated_text"]
+        tokens = generator.tokenizer.apply_chat_template(
+                messages,
+                tokenize=True,
+                add_generation_prompt=True,
+                return_dict=True
+                )
+
+        while len(tokens["input_ids"]) + MAX_NEW_TOKENS >= CONTEXT_WINDOW:
+            print("Token budget exceeded. Rebuilding prompt...")
+            context = ""
+            for i, source in enumerate(item.retrieved_sources[:-2]):
+                chunk = retrieve_chunk(
+                    source.file_path,
+                    source.first_character_index,
+                    source.last_character_index)
+
+                context += f"\nSource {i + 1}:\n{chunk}\n"
+            prompt = build_prompt(context, query)
+            messages = [
+                    {"role": "user", "content": f"{prompt} /no_think"},
+                ]
+            tokens = generator.tokenizer.apply_chat_template(
+                    messages,
+                    tokenize=True,
+                    add_generation_prompt=True,
+                    return_dict=True
+                    )
+        messages = generator(
+            messages,
+            max_new_tokens=MAX_NEW_TOKENS)[0]["generated_text"]
 
         answer = messages[-1]["content"]
-        no_think_answer = re.sub("<think>.*?</think>", "", answer, flags=re.DOTALL)
+        no_think_answer = re.sub(
+            "<think>.*?</think>", "", answer, flags=re.DOTALL)
         clean_answer = no_think_answer.strip()
         answer_result = MinimalAnswer(
             question_id=item.question_id,
@@ -132,6 +141,72 @@ def answer_dataset(
         raise LoadingError("Cannot write to output file.") from e
 
     print(f"Saved student_search_results_and_answer to {filepath}")
+
+
+def generate_answer(
+        generator,
+        query: str,
+        loaded_index: BM25,
+        query_tokens: List[List[str]],
+        k: int) -> str:
+
+    context = get_context_from_index(loaded_index, query_tokens, k=k)
+    prompt = build_prompt(context, query)
+
+    messages = [
+        {"role": "user", "content": f"{prompt} /no_think"},
+    ]
+    tokens = generator.tokenizer.apply_chat_template(
+        messages,
+        tokenize=True,
+        add_generation_prompt=True,
+        return_dict=True
+        )
+
+    while len(tokens["input_ids"]) + MAX_NEW_TOKENS >= CONTEXT_WINDOW:
+        print("Token budget exceeded. Rebuilding prompt...")
+        k -= 1
+        context = get_context_from_index(loaded_index, query_tokens, k=k)
+        prompt = build_prompt(context, query)
+        messages = [
+                {"role": "user", "content": f"{prompt} /no_think"},
+            ]
+        tokens = generator.tokenizer.apply_chat_template(
+                messages,
+                tokenize=True,
+                add_generation_prompt=True,
+                return_dict=True
+                )
+
+    messages = generator(
+        messages, max_new_tokens=MAX_NEW_TOKENS)[0]["generated_text"]
+
+    answer = messages[-1]["content"]
+    no_think_answer = re.sub("<think>.*?</think>", "", answer, flags=re.DOTALL)
+    clean_answer = no_think_answer.strip()
+
+    return clean_answer
+
+
+def get_context_from_index(
+        loaded_index: BM25,
+        query_tokens: List[List[str]],
+        k: int) -> str:
+
+    results, scores = loaded_index.retrieve(query_tokens, k=k)
+
+    context = ""
+
+    for i in range(results.shape[1]):
+        doc, score = results[0, i], scores[0, i]
+        if i == 0 and score == 0:
+            raise ParseError("Invalid query.")
+        chunk = retrieve_chunk(
+            doc['path'],
+            doc['first_character_index'],
+            doc['last_character_index'])
+        context += f"\nSource {i + 1}:\n{chunk}\n"
+    return context
 
 
 def build_prompt(context: str, query: str) -> str:

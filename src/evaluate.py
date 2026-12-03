@@ -41,13 +41,14 @@ def evaluate(student_search_results_path: str, dataset_path: str) -> None:
     relevant_items = 0
 
     for i, result in enumerate(val_results.search_results):
+        sources = val_dataset.rag_questions[i].sources[0]
         if result.question_id == val_dataset.rag_questions[i].question_id:
             max_iou = 0.0
             for source in result.retrieved_sources:
-                if source.file_path != val_dataset.rag_questions[i].sources[0].file_path:
+                if source.file_path != sources.file_path:
                     continue
                 else:
-                    iou = compute_iou(source, val_dataset.rag_questions[i].sources[0])
+                    iou = compute_iou(source, sources)
                     if iou > max_iou:
                         max_iou = iou
             if max_iou > 0.05:
@@ -56,7 +57,6 @@ def evaluate(student_search_results_path: str, dataset_path: str) -> None:
     print("Evaluation Results\n"
           "=========================================\n"
           f"Recall@{val_results.k}: {recall:.3f}")
-            # MAYBE PRESENT ALL K VALUES UNTIL THE K IN THE STUDENT SEARCH RESULT DOC
 
 
 def compute_iou(

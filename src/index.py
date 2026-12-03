@@ -35,7 +35,7 @@ def index(max_chunk_size: int) -> None:
             "Unable to load the corpus. "
             "Please install the corpus before running index."
         )
-    
+
     collection: List[Document] = []
 
     t = tqdm(
