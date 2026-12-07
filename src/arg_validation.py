@@ -1,7 +1,7 @@
 from .exceptions import ParseError
 
 
-def validate_int_input(value: int, name: str) -> None:
+def validate_int_input(value: object, name: str) -> None:
     """Validate a positive integer command-line argument.
 
     Reject non-integer values, including booleans. For the
@@ -22,13 +22,13 @@ def validate_int_input(value: int, name: str) -> None:
             f"Got '{value}' ({type(value).__name__})")
     if isinstance(value, bool):
         raise ParseError(
-            f"{name} must be a positive integer, but got True. "
+            f"{name} must be a positive integer, but got {value}. "
             f"If you wrote --{name} with nothing after it, "
             f"add a number, like --{name} [number].")
 
     if value <= 0:
         raise ParseError(
-            f"{name} must be an integer between 1 and 2000. Got {value}")
+            f"{name} must be a positive integer. Got {value}")
     if name == "max_chunk_size":
         if value > 2000:
             raise ParseError(

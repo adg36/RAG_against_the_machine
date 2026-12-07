@@ -14,8 +14,6 @@ from src.models import MinimalSource
     (0, 100, 50, 100, 0.5),
     (50, 150, 0, 100, 1/3)
 ])
-
-
 def test_iou(r_start, r_end, g_start, g_end, expected):
     r = MinimalSource(file_path="example.py", first_character_index=r_start, last_character_index=r_end)
     g = MinimalSource(file_path="example.py", first_character_index=g_start, last_character_index=g_end)
