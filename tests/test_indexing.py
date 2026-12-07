@@ -25,7 +25,12 @@ def test_sample_chunks():
         tokenized_chunk = tokenize(chunk)
         tokenized_collection.append(tokenized_chunk)
 
-    retriever = bm25s.BM25()
+    chunk_store = [
+        {"path": doc.metadata["file_path"],
+         "first_character_index": doc.metadata["start_index"],
+         "last_character_index": doc.metadata["excl_end_index"]
+         } for doc in collection]
+    retriever = bm25s.BM25(corpus=chunk_store)
     retriever.index(tokenized_collection)
 
     all_chunks = [doc.page_content for doc in collection]

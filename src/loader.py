@@ -7,6 +7,19 @@ from .models import RagDataset, StudentSearchResults
 
 
 def load_rag_dataset(filepath: str) -> RagDataset:
+    """Load and validate a RAG dataset from a JSON file.
+
+    Args:
+        filepath: Path to the dataset file.
+
+    Returns:
+        The validated dataset containing answered or unanswered
+        questions.
+
+    Raises:
+        LoadingError: If the file cannot be accessed or its
+            contents do not conform to the expected dataset schema.
+    """
 
     try:
         with open(filepath, "r") as file:
@@ -37,6 +50,19 @@ def load_rag_dataset(filepath: str) -> RagDataset:
 
 
 def load_student_search_results(filepath: str) -> StudentSearchResults:
+    """Load and validate previously saved search results.
+
+    Args:
+        filepath: Path to the JSON file containing search results.
+
+    Returns:
+        The validated search results, including the questions,
+        retrieved sources and retrieval parameter k.
+
+    Raises:
+        LoadingError: If the file cannot be accessed or its
+            contents do not conform to the expected results schema.
+    """
 
     try:
         with open(filepath, "r") as file:
@@ -66,6 +92,16 @@ def load_student_search_results(filepath: str) -> StudentSearchResults:
 
 
 def load_index() -> BM25:
+    """Load the persisted BM25 index and its associated chunk data.
+
+    Returns:
+        The loaded BM25 retriever with its corpus.
+
+    Raises:
+        LoadingError: If the index cannot be found or accessed,
+            or if its associated chunk data is missing.
+    """
+
     if not os.path.exists("data/processed/"):
         raise LoadingError("Unable to find data/processed/ directory. "
                            "Run the index command first.")
