@@ -67,9 +67,12 @@ def index(max_chunk_size: int) -> None:
         if filepath.name.endswith(".py"):
             chunks = perform_doc_chunking(
                 text, filepath, "python", max_chunk_size, chunk_overlap)
-        else:
+        elif filepath.name.endswith(".md"):
             chunks = perform_doc_chunking(
                 text, filepath, "markdown", max_chunk_size, chunk_overlap)
+        else:
+            chunks = perform_doc_chunking(
+                text, filepath, "text", max_chunk_size, chunk_overlap)
         collection.extend(chunks)
         t.update(1)
     t.close()
