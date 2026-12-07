@@ -34,7 +34,7 @@ This configuration is only necessary on machines with limited home directory sto
 
 ## Resources
 * Libraries
-		- Pathlib: https://docs.python.org/3/library/pathlib.html, https://www.tradingcode.net/python/pathlib-path-mkdir-method/
+		- Pathlib: https://docs.python.org/3/library/pathlib.html, https://www.tradingcode.net/python/pathlib-path-mkdir-method/, https://www.tradingcode.net/python/pathlib-path-isdir-method/
 		- Python Fire: https://google.github.io/python-fire/guide/
 		- Langchain
 		- tqdm

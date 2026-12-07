@@ -1,94 +1,46 @@
 import bm25s
-import os
 from bm25s import BM25
-from pydantic import ValidationError
+from pathlib import Path
+from pydantic import BaseModel, ValidationError
+from typing import TypeVar
 from .exceptions import LoadingError
-from .models import RagDataset, StudentSearchResults
 
 
-def load_rag_dataset(filepath: str) -> RagDataset:
-    """Load and validate a RAG dataset from a JSON file.
+T = TypeVar("T", bound=BaseModel)
+
+
+def load_json(filepath: str, model: type[T]) -> T:
+    """Load a JSON file and validate it against a Pydantic model.
 
     Args:
-        filepath: Path to the dataset file.
+        filepath: Path to the JSON file.
+        model: Pydantic model class used to validate the contents.
 
     Returns:
-        The validated dataset containing answered or unanswered
-        questions.
+        An instance of the supplied model containing the validated data.
 
     Raises:
-        LoadingError: If the file cannot be accessed or its
-            contents do not conform to the expected dataset schema.
+        LoadingError: If the file cannot be read or its contents
+            cannot be validated against the supplied model.
     """
 
     try:
-        with open(filepath, "r") as file:
-            json_dataset = file.read()
-    except PermissionError as e:
-        raise LoadingError(
-            "Dataset file does not have reading permissions."
-        ) from e
-    except FileNotFoundError as e:
-        raise LoadingError(
-            "Dataset file could not be found. "
-            "Have you tried running index first?\n"
-            "If you have, please make sure the datasets "
-            "are inside the data/ directory."
-        ) from e
+        with open(filepath, "r", encoding="utf-8") as file:
+            json_text = file.read()
+    except (OSError, UnicodeDecodeError) as e:
+        raise LoadingError(f"{e}") from e
 
     try:
-        validated_dataset = RagDataset.model_validate_json(json_dataset)
+        validated_json = model.model_validate_json(json_text)
     except ValidationError as e:
         print(f"{e.error_count()} error(s) detected:")
         for error in e.errors():
-            print(error['msg'], error['type'])
+            print(error['loc'], error['msg'], error['type'])
         raise LoadingError(
             "Could not validate JSON file."
         ) from e
 
-    return validated_dataset
-
-
-def load_student_search_results(filepath: str) -> StudentSearchResults:
-    """Load and validate previously saved search results.
-
-    Args:
-        filepath: Path to the JSON file containing search results.
-
-    Returns:
-        The validated search results, including the questions,
-        retrieved sources and retrieval parameter k.
-
-    Raises:
-        LoadingError: If the file cannot be accessed or its
-            contents do not conform to the expected results schema.
-    """
-
-    try:
-        with open(filepath, "r") as file:
-            json_results = file.read()
-    except PermissionError as e:
-        raise LoadingError(
-            "Dataset file does not have reading permissions."
-        ) from e
-    except FileNotFoundError as e:
-        raise LoadingError(
-            "Search results file could not be found. "
-            "Have you tried running index and search first?"
-        ) from e
-
-    try:
-        validated_results = (
-            StudentSearchResults.model_validate_json(json_results))
-    except ValidationError as e:
-        print(f"{e.error_count()} error(s) detected:")
-        for error in e.errors():
-            print(error['msg'], error['type'])
-        raise LoadingError(
-            "Could not validate JSON file."
-        ) from e
-
-    return validated_results
+    return validated_json
 
 
 def load_index() -> BM25:
@@ -102,18 +54,19 @@ def load_index() -> BM25:
             or if its associated chunk data is missing.
     """
 
-    if not os.path.exists("data/processed/"):
+    dir_path = Path("data/processed/")
+    if not dir_path.is_dir():
         raise LoadingError("Unable to find data/processed/ directory. "
                            "Run the index command first.")
     try:
         reloaded_retriever = bm25s.BM25.load(
             "data/processed/", load_corpus=True)
-    except FileNotFoundError:
-        raise LoadingError("No index found in data/processed/. "
-                           "Run the command index again.")
-    except PermissionError:
-        raise LoadingError("Index file does not have the required permissions")
-    if reloaded_retriever.corpus is None:
+    except OSError as e:
+        raise LoadingError(f"{e}")
+    if (
+        reloaded_retriever.corpus is None
+            or len(reloaded_retriever.corpus) == 0
+            ):
         raise LoadingError("The index in data/processed/ has no chunk data. "
                            "Run the command index again.")
     return reloaded_retriever

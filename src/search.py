@@ -2,11 +2,10 @@ from pathlib import Path
 from typing_extensions import List
 from tqdm import tqdm
 from .arg_validation import validate_int_input
-from .exceptions import LoadingError, ParseError, RetrievalError
-from .loader import load_index, load_rag_dataset
-from .models import MinimalSearchResults, MinimalSource, StudentSearchResults
+from .exceptions import LoadingError, ParseError
+from .loader import load_index, load_json
+from .models import MinimalSearchResults, RagDataset, StudentSearchResults
 from .retrieve import retrieve_sources
-from .tokenizer import tokenize
 
 
 def search(query: str, k: int) -> None:
@@ -59,7 +58,7 @@ def search_dataset(dataset_path: str, k: int, save_directory: str) -> None:
     """
 
     validate_int_input(k, name="k")
-    dataset = load_rag_dataset(dataset_path)
+    dataset = load_json(dataset_path, model=RagDataset)
     loaded_index = load_index()
     output_dir = Path(save_directory)
     try:

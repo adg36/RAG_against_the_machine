@@ -6,10 +6,9 @@ from typing_extensions import List
 import re
 from .arg_validation import validate_int_input
 from .exceptions import ParseError, LoadingError
-from .loader import load_index, load_student_search_results
-from .models import MinimalAnswer, StudentSearchResultsAndAnswer
+from .loader import load_index, load_json
+from .models import MinimalAnswer, StudentSearchResults, StudentSearchResultsAndAnswer
 from .retrieve import retrieve_sources
-from .tokenizer import tokenize
 
 CONTEXT_WINDOW = 32768
 MAX_NEW_TOKENS = 256
@@ -22,14 +21,6 @@ def answer(query: str, k: int) -> None:
                          "The query must be a valid question.")
     validate_int_input(k, name="k")
     loaded_index: BM25 = load_index()
-
-    # if k > len(loaded_index.corpus):
-    #     k = len(loaded_index.corpus)
-
-    # query_tokens = [tokenize(query)]
-
-    # if len(query_tokens[0]) == 0:
-    #     raise ParseError("Invalid query.")
 
     model_name = "Qwen/Qwen3-0.6B"
 
@@ -48,8 +39,8 @@ def answer_dataset(
         student_search_results_path: str,
         save_directory: str
         ) -> None:
-    student_search_results = load_student_search_results(
-        student_search_results_path)
+    student_search_results = load_json(
+        student_search_results_path, StudentSearchResults)
     output_dir: Path = Path(save_directory)
     try:
         output_dir.mkdir(parents=True, exist_ok=True)
