@@ -23,3 +23,7 @@ class ParseError(RagError):
 
 class LoadingError(RagError):
     """Raised when the input file is invalid."""
+
+
+class RetrievalError(RagError):
+    """Raised when retrieval is unsuccessful."""

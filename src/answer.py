@@ -8,6 +8,7 @@ from .arg_validation import validate_int_input
 from .exceptions import ParseError, LoadingError
 from .loader import load_index, load_student_search_results
 from .models import MinimalAnswer, StudentSearchResultsAndAnswer
+from .retrieve import retrieve_sources
 from .tokenizer import tokenize
 
 CONTEXT_WINDOW = 32768
@@ -16,20 +17,19 @@ MAX_NEW_TOKENS = 256
 
 def answer(query: str, k: int) -> None:
 
-    validate_int_input(k, name="k")
     if not query:
         raise ParseError("Invalid argument. "
                          "The query must be a valid question.")
-
+    validate_int_input(k, name="k")
     loaded_index: BM25 = load_index()
 
-    if k > len(loaded_index.corpus):
-        k = len(loaded_index.corpus)
+    # if k > len(loaded_index.corpus):
+    #     k = len(loaded_index.corpus)
 
-    query_tokens = [tokenize(query)]
+    # query_tokens = [tokenize(query)]
 
-    if len(query_tokens) == 0:
-        raise ParseError("Invalid query.")
+    # if len(query_tokens[0]) == 0:
+    #     raise ParseError("Invalid query.")
 
     model_name = "Qwen/Qwen3-0.6B"
 
@@ -40,7 +40,7 @@ def answer(query: str, k: int) -> None:
         device="cpu",
     )
 
-    answer = generate_answer(generator, query, loaded_index, query_tokens, k)
+    answer = generate_answer(generator, query, loaded_index, k)
     print(answer)
 
 
@@ -147,10 +147,9 @@ def generate_answer(
         generator,
         query: str,
         loaded_index: BM25,
-        query_tokens: List[List[str]],
         k: int) -> str:
 
-    context = get_context_from_index(loaded_index, query_tokens, k=k)
+    context = get_context_from_index(loaded_index, query, k=k)
     prompt = build_prompt(context, query)
 
     messages = [
@@ -166,7 +165,7 @@ def generate_answer(
     while len(tokens["input_ids"]) + MAX_NEW_TOKENS >= CONTEXT_WINDOW:
         print("Token budget exceeded. Rebuilding prompt...")
         k -= 1
-        context = get_context_from_index(loaded_index, query_tokens, k=k)
+        context = get_context_from_index(loaded_index, query, k=k)
         prompt = build_prompt(context, query)
         messages = [
                 {"role": "user", "content": f"{prompt} /no_think"},
@@ -189,22 +188,19 @@ def generate_answer(
 
 
 def get_context_from_index(
-        loaded_index: BM25,
-        query_tokens: List[List[str]],
+        index: BM25,
+        query: str,
         k: int) -> str:
 
-    results, scores = loaded_index.retrieve(query_tokens, k=k)
+    retrieved_sources = retrieve_sources(index, query, k)
 
     context = ""
 
-    for i in range(results.shape[1]):
-        doc, score = results[0, i], scores[0, i]
-        if i == 0 and score == 0:
-            raise ParseError("Invalid query.")
+    for i, source in enumerate(retrieved_sources):
         chunk = retrieve_chunk(
-            doc['path'],
-            doc['first_character_index'],
-            doc['last_character_index'])
+            source.file_path,
+            source.first_character_index,
+            source.last_character_index)
         context += f"\nSource {i + 1}:\n{chunk}\n"
     return context
 
