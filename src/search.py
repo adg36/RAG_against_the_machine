@@ -20,8 +20,7 @@ def search(query: str, k: int) -> None:
         k: Maximum number of chunks to retrieve.
 
     Raises:
-        ParseError: If k is invalid, the query is empty or no
-            matching results are found.
+        ParseError: If k is invalid or the query is empty.
         LoadingError: If the index cannot be loaded.
     """
 
@@ -63,8 +62,8 @@ def search_dataset(dataset_path: str, k: int, save_directory: str) -> None:
     output_dir = Path(save_directory)
     try:
         output_dir.mkdir(parents=True, exist_ok=True)
-    except OSError:
-        raise LoadingError("Error: path invalid or general system I/O error.")
+    except OSError as e:
+        raise LoadingError(f"{e}") from e
     filename = Path(dataset_path).name
 
     if k > len(loaded_index.corpus):
@@ -89,7 +88,7 @@ def search_dataset(dataset_path: str, k: int, save_directory: str) -> None:
     json_text = output_text.model_dump_json(indent=2)
     try:
         filepath.write_text(json_text, encoding="utf-8")
-    except (PermissionError, OSError) as e:
-        raise LoadingError("Cannot write to output file.") from e
+    except OSError as e:
+        raise LoadingError(f"{e}") from e
 
     print(f"Saved student_search_results to {filepath}")

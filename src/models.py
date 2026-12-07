@@ -23,6 +23,10 @@ class RagDataset(BaseModel):
     rag_questions: List[AnsweredQuestion | UnansweredQuestion]
 
 
+class RagDatasetAnswered(BaseModel):
+    rag_questions: List[AnsweredQuestion]
+
+
 class MinimalSearchResults(BaseModel):
     question_id: str
     question: str

@@ -33,9 +33,11 @@ def load_json(filepath: str, model: type[T]) -> T:
     try:
         validated_json = model.model_validate_json(json_text)
     except ValidationError as e:
-        print(f"{e.error_count()} error(s) detected:")
-        for error in e.errors():
+        print(f"{e.error_count()} error(s) detected. "
+              "Showing the first 5:")
+        for error in e.errors()[:5]:
             print(error['loc'], error['msg'], error['type'])
+        print(f"... {e.error_count() - 5} additional errors omitted.")
         raise LoadingError(
             "Could not validate JSON file."
         ) from e
@@ -62,7 +64,7 @@ def load_index() -> BM25:
         reloaded_retriever = bm25s.BM25.load(
             "data/processed/", load_corpus=True)
     except OSError as e:
-        raise LoadingError(f"{e}")
+        raise LoadingError(f"{e}") from e
     if (
         reloaded_retriever.corpus is None
             or len(reloaded_retriever.corpus) == 0

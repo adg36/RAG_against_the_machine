@@ -1,48 +1,37 @@
 from pathlib import Path
-from pydantic import ValidationError
-from .exceptions import LoadingError, ParseError
-from .models import MinimalSource, RagDataset, StudentSearchResults
+from .loader import load_json
+from .models import MinimalSource, RagDatasetAnswered, StudentSearchResults
 
 
 def evaluate(student_search_results_path: str, dataset_path: str) -> None:
+    """Evaluate retrieval performance against a ground-truth dataset.
+
+    Compare retrieved sources with the corresponding ground-truth
+    sources using intersection over union (IoU). Calculate and
+    display recall at k using an IoU threshold of 0.05.
+
+    Args:
+        student_search_results_path: Path to the JSON file containing
+            the retrieved sources.
+        dataset_path: Path to the answered dataset containing the
+            ground-truth sources.
+
+    Raises:
+        LoadingError: If the input files cannot be loaded or validated.
+        ParseError: If the supplied data is unsuitable for evaluation.
+    """
 
     sr_path = Path(student_search_results_path)
     ds_path = Path(dataset_path)
 
-    # Check if dataset_path is an UnansweredQuestions file, raise error if yes
-
-    try:
-        results_json = sr_path.read_text()
-        dataset_json = ds_path.read_text()
-    except FileNotFoundError as e:
-        raise LoadingError(
-            "JSON file does not exist."
-        ) from e
-    except PermissionError as e:
-        raise LoadingError(
-            "JSON file does not have the required permissions."
-        ) from e
-    except OSError as e:
-        raise LoadingError(
-            "Unable to read JSON file."
-        ) from e
-
-    try:
-        val_results = StudentSearchResults.model_validate_json(results_json)
-        val_dataset = RagDataset.model_validate_json(dataset_json)
-    except ValidationError as e:
-        print("Student data is valid: False")
-        raise ParseError(
-            "Unable to validate JSON file against the pydantic models."
-        ) from e
-    else:
-        print("Student data is valid: True")
+    dataset = load_json(ds_path, RagDatasetAnswered)
+    results = load_json(sr_path, StudentSearchResults)
 
     relevant_items = 0
 
-    for i, result in enumerate(val_results.search_results):
-        sources = val_dataset.rag_questions[i].sources[0]
-        if result.question_id == val_dataset.rag_questions[i].question_id:
+    for i, result in enumerate(results.search_results):
+        sources = dataset.rag_questions[i].sources[0]
+        if result.question_id == dataset.rag_questions[i].question_id:
             max_iou = 0.0
             for source in result.retrieved_sources:
                 if source.file_path != sources.file_path:
@@ -53,15 +42,28 @@ def evaluate(student_search_results_path: str, dataset_path: str) -> None:
                         max_iou = iou
             if max_iou > 0.05:
                 relevant_items += 1
-    recall = relevant_items / len(val_dataset.rag_questions) * 100
+    recall = relevant_items / len(dataset.rag_questions) * 100
     print("Evaluation Results\n"
           "=========================================\n"
-          f"Recall@{val_results.k}: {recall:.3f}")
+          f"Recall@{results.k}: {recall:.3f}")
 
 
 def compute_iou(
         retrieved_source: MinimalSource,
         ground_truth: MinimalSource) -> float:
+    """Calculate the intersection over union of two character spans.
+
+    Both spans are assumed to refer to the same source file and
+    use exclusive end indices.
+
+    Args:
+        retrieved_source: Retrieved source span.
+        ground_truth: Expected source span.
+
+    Returns:
+        The intersection over union as a value between 0.0 and 1.0,
+        assuming valid character spans.
+    """
 
     r_start = retrieved_source.first_character_index
     r_end = retrieved_source.last_character_index
