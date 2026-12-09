@@ -1,4 +1,5 @@
 from typing_extensions import Dict
+from .exceptions import RetrievalError
 from .loader import load_json
 from .models import MinimalSource, RagDatasetAnswered, StudentSearchResults
 
@@ -17,34 +18,39 @@ def evaluate(student_search_results_path: str, dataset_path: str) -> None:
             ground-truth sources.
 
     Raises:
-        LoadingError: If the input files cannot be loaded or validated.
-        ParseError: If the supplied data is unsuitable for evaluation.
+        RetrievalError: If the dataset is empty.
     """
 
     dataset = load_json(dataset_path, RagDatasetAnswered)
     results = load_json(student_search_results_path, StudentSearchResults)
 
-    relevant_items = 0
+    relevant_items: set[str] = set()
 
     questions_map: Dict[str, int] = {}
     # index question IDs in dataset
     for i, question in enumerate(dataset.rag_questions):
         questions_map[question.question_id] = i
 
+    if len(questions_map) == 0:
+        raise RetrievalError("No questions were found in the dataset.")
     for result in results.search_results:
-        index = questions_map[result.question_id]
-        sources = dataset.rag_questions[index].sources[0]
+        try:
+            index = questions_map[result.question_id]
+        except KeyError:
+            continue
+        sources = dataset.rag_questions[index].sources
         max_iou = 0.0
-        for source in result.retrieved_sources:
-            if source.file_path != sources.file_path:
-                continue
-            else:
-                iou = compute_iou(source, sources)
-                if iou > max_iou:
-                    max_iou = iou
+        for results_source in result.retrieved_sources:
+            for dataset_source in sources:
+                if results_source.file_path != dataset_source.file_path:
+                    continue
+                else:
+                    iou = compute_iou(results_source, dataset_source)
+                    if iou > max_iou:
+                        max_iou = iou
         if max_iou > 0.05:
-            relevant_items += 1
-    recall = relevant_items / len(dataset.rag_questions) * 100
+            relevant_items.add(dataset.rag_questions[index].question_id)
+    recall = len(relevant_items) / len(dataset.rag_questions) * 100
     print("Evaluation Results\n"
           "=========================================\n"
           f"Recall@{results.k}: {recall:.3f}")
