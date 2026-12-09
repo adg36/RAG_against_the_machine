@@ -1,4 +1,4 @@
-from pathlib import Path
+from typing_extensions import Dict
 from .loader import load_json
 from .models import MinimalSource, RagDatasetAnswered, StudentSearchResults
 
@@ -21,27 +21,29 @@ def evaluate(student_search_results_path: str, dataset_path: str) -> None:
         ParseError: If the supplied data is unsuitable for evaluation.
     """
 
-    sr_path = Path(student_search_results_path)
-    ds_path = Path(dataset_path)
-
-    dataset = load_json(ds_path, RagDatasetAnswered)
-    results = load_json(sr_path, StudentSearchResults)
+    dataset = load_json(dataset_path, RagDatasetAnswered)
+    results = load_json(student_search_results_path, StudentSearchResults)
 
     relevant_items = 0
 
-    for i, result in enumerate(results.search_results):
-        sources = dataset.rag_questions[i].sources[0]
-        if result.question_id == dataset.rag_questions[i].question_id:
-            max_iou = 0.0
-            for source in result.retrieved_sources:
-                if source.file_path != sources.file_path:
-                    continue
-                else:
-                    iou = compute_iou(source, sources)
-                    if iou > max_iou:
-                        max_iou = iou
-            if max_iou > 0.05:
-                relevant_items += 1
+    questions_map: Dict[str, int] = {}
+    # index question IDs in dataset
+    for i, question in enumerate(dataset.rag_questions):
+        questions_map[question.question_id] = i
+
+    for result in results.search_results:
+        index = questions_map[result.question_id]
+        sources = dataset.rag_questions[index].sources[0]
+        max_iou = 0.0
+        for source in result.retrieved_sources:
+            if source.file_path != sources.file_path:
+                continue
+            else:
+                iou = compute_iou(source, sources)
+                if iou > max_iou:
+                    max_iou = iou
+        if max_iou > 0.05:
+            relevant_items += 1
     recall = relevant_items / len(dataset.rag_questions) * 100
     print("Evaluation Results\n"
           "=========================================\n"
