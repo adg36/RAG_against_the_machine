@@ -1,11 +1,11 @@
 from bm25s import BM25
 from pathlib import Path
 from tqdm import tqdm
-from transformers import pipeline
+from transformers import pipeline, TextGenerationPipeline
 from typing_extensions import List
 import re
 from .arg_validation import validate_int_input
-from .exceptions import ParseError, LoadingError
+from .exceptions import ParseError, LoadingError, TokenError
 from .loader import load_index, load_json
 from .models import (
     MinimalAnswer, MinimalSource,
@@ -27,7 +27,7 @@ def answer(query: str, k: int) -> None:
 
     model_name = "Qwen/Qwen3-0.6B"
 
-    generator = pipeline(
+    generator: TextGenerationPipeline = pipeline(
         "text-generation",
         model_name,
         dtype="auto",
@@ -53,7 +53,7 @@ def answer_dataset(
 
     model_name = "Qwen/Qwen3-0.6B"
 
-    generator = pipeline(
+    generator: TextGenerationPipeline = pipeline(
         "text-generation",
         model_name,
         dtype="auto",
@@ -81,9 +81,9 @@ def answer_dataset(
     filepath = output_dir / filename
     json_text = output_text.model_dump_json(indent=2)
     try:
-        filepath.write_text(json_text)
-    except PermissionError as e:
-        raise LoadingError("Cannot write to output file.") from e
+        filepath.write_text(json_text, encoding="utf-8")
+    except OSError as e:
+        raise LoadingError(f"{e}") from e
 
     total_questions = student_search_results.search_results
     print(f"Loaded {len(total_questions)} questions... "
@@ -92,7 +92,7 @@ def answer_dataset(
 
 
 def generate_answer(
-        generator,
+        generator: TextGenerationPipeline,
         query: str,
         retrieved_sources: List[MinimalSource]
         ) -> str:
@@ -103,28 +103,44 @@ def generate_answer(
     messages = [
         {"role": "user", "content": f"{prompt} /no_think"},
     ]
-    tokens = generator.tokenizer.apply_chat_template(
+    tokenizer = generator.tokenizer
+    if tokenizer is None:
+        raise LoadingError("Unable to proceed without a tokenizer.")
+    tokens = tokenizer.apply_chat_template(
         messages,
         tokenize=True,
         add_generation_prompt=True,
         return_dict=True
         )
-
-    while len(tokens["input_ids"]) + MAX_NEW_TOKENS >= CONTEXT_WINDOW:
-        print("Token budget exceeded. Rebuilding prompt...")
-        k -= 1
-        context = build_context_from_sources(retrieved_sources)
+    end_ix = len(retrieved_sources)
+    if end_ix == 0:
+        return "Unable to answer the question due to lack of sources."
+    while len(
+        tokens["input_ids"]  # type: ignore
+        ) + MAX_NEW_TOKENS > CONTEXT_WINDOW:
+        if end_ix == 0:
+            raise TokenError("The question and prompt instructions "
+                             "exceed the available input token budget, "
+                             "even without retrieved sources.")
+        end_ix -= 1
+        if end_ix == 0:
+            raise TokenError("Unable to answer the question based on "
+                             "the available sources.")
+        context = build_context_from_sources(retrieved_sources[:end_ix])
         prompt = build_prompt(context, query)
         messages = [
                 {"role": "user", "content": f"{prompt} /no_think"},
             ]
-        tokens = generator.tokenizer.apply_chat_template(
+        tokens = tokenizer.apply_chat_template(
                 messages,
                 tokenize=True,
                 add_generation_prompt=True,
                 return_dict=True
                 )
-
+    if end_ix < len(retrieved_sources):
+        print("\nToken budget exceeded. "
+              f"Context reduced from {len(retrieved_sources)} "
+              f"to {end_ix} sources")
     messages = generator(
         messages, max_new_tokens=MAX_NEW_TOKENS)[0]["generated_text"]
 
@@ -167,7 +183,13 @@ def build_prompt(context: str, query: str) -> str:
 
 
 def retrieve_chunk(path: str, start: int, end: int) -> str:
-    with open(path) as f:
+    if end <= start:
+        raise ParseError("End index must be larger than start index.")
+    if end - start == 1:
+        raise ParseError("Chunk length must be at least 1.")
+    with open(path, encoding="utf-8") as f:
         text = f.read()
+        if len(text) <= 0:
+            raise ParseError("Source file is empty.")
         chunk = text[start:end]
     return chunk

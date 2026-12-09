@@ -27,3 +27,7 @@ class LoadingError(RagError):
 
 class RetrievalError(RagError):
     """Raised when retrieval is unsuccessful."""
+
+
+class TokenError(RagError):
+    """Raised when the basic prompt exceeds the model's token budget."""
