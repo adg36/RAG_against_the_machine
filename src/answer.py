@@ -7,7 +7,9 @@ import re
 from .arg_validation import validate_int_input
 from .exceptions import ParseError, LoadingError
 from .loader import load_index, load_json
-from .models import MinimalAnswer, StudentSearchResults, StudentSearchResultsAndAnswer
+from .models import (
+    MinimalAnswer, MinimalSource,
+    StudentSearchResults, StudentSearchResultsAndAnswer)
 from .retrieve import retrieve_sources
 
 CONTEXT_WINDOW = 32768
@@ -20,7 +22,8 @@ def answer(query: str, k: int) -> None:
         raise ParseError("Invalid argument. "
                          "The query must be a valid question.")
     validate_int_input(k, name="k")
-    loaded_index: BM25 = load_index()
+    index: BM25 = load_index()
+    retrieved_sources = retrieve_sources(index, query, k)
 
     model_name = "Qwen/Qwen3-0.6B"
 
@@ -31,7 +34,7 @@ def answer(query: str, k: int) -> None:
         device="cpu",
     )
 
-    answer = generate_answer(generator, query, loaded_index, k)
+    answer = generate_answer(generator, query, retrieved_sources)
     print(answer)
 
 
@@ -44,9 +47,8 @@ def answer_dataset(
     output_dir: Path = Path(save_directory)
     try:
         output_dir.mkdir(parents=True, exist_ok=True)
-    except OSError:
-        print("Error: path invalid or general system I/O error.")
-        raise LoadingError
+    except OSError as e:
+        raise LoadingError(f"{e}") from e
     filename = Path(student_search_results_path).name
 
     model_name = "Qwen/Qwen3-0.6B"
@@ -64,61 +66,13 @@ def answer_dataset(
                      bar_format="{desc}{percentage:3.0f}%|{bar:30}{r_bar}",
                      desc=f"{'Answering:':<12}",
                      unit=" questions"):
-        query = item.question
-        context = ""
-        for i, source in enumerate(item.retrieved_sources):
-            chunk = retrieve_chunk(
-                source.file_path,
-                source.first_character_index,
-                source.last_character_index)
-
-            context += f"\nSource {i + 1}:\n{chunk}\n"
-
-        prompt = build_prompt(context, query)
-
-        messages = [
-            {"role": "user", "content": f"{prompt} /no_think"},
-        ]
-        tokens = generator.tokenizer.apply_chat_template(
-                messages,
-                tokenize=True,
-                add_generation_prompt=True,
-                return_dict=True
-                )
-
-        while len(tokens["input_ids"]) + MAX_NEW_TOKENS >= CONTEXT_WINDOW:
-            print("Token budget exceeded. Rebuilding prompt...")
-            context = ""
-            for i, source in enumerate(item.retrieved_sources[:-2]):
-                chunk = retrieve_chunk(
-                    source.file_path,
-                    source.first_character_index,
-                    source.last_character_index)
-
-                context += f"\nSource {i + 1}:\n{chunk}\n"
-            prompt = build_prompt(context, query)
-            messages = [
-                    {"role": "user", "content": f"{prompt} /no_think"},
-                ]
-            tokens = generator.tokenizer.apply_chat_template(
-                    messages,
-                    tokenize=True,
-                    add_generation_prompt=True,
-                    return_dict=True
-                    )
-        messages = generator(
-            messages,
-            max_new_tokens=MAX_NEW_TOKENS)[0]["generated_text"]
-
-        answer = messages[-1]["content"]
-        no_think_answer = re.sub(
-            "<think>.*?</think>", "", answer, flags=re.DOTALL)
-        clean_answer = no_think_answer.strip()
+        answer = generate_answer(
+            generator, item.question, item.retrieved_sources)
         answer_result = MinimalAnswer(
             question_id=item.question_id,
             question=item.question,
             retrieved_sources=item.retrieved_sources,
-            answer=clean_answer)
+            answer=answer)
         answers.append(answer_result)
 
     output_text = StudentSearchResultsAndAnswer(
@@ -131,16 +85,19 @@ def answer_dataset(
     except PermissionError as e:
         raise LoadingError("Cannot write to output file.") from e
 
+    total_questions = student_search_results.search_results
+    print(f"Loaded {len(total_questions)} questions... "
+          f"Processed {len(answers)} of {len(total_questions)} questions")
     print(f"Saved student_search_results_and_answer to {filepath}")
 
 
 def generate_answer(
         generator,
         query: str,
-        loaded_index: BM25,
-        k: int) -> str:
+        retrieved_sources: List[MinimalSource]
+        ) -> str:
 
-    context = get_context_from_index(loaded_index, query, k=k)
+    context = build_context_from_sources(retrieved_sources)
     prompt = build_prompt(context, query)
 
     messages = [
@@ -156,7 +113,7 @@ def generate_answer(
     while len(tokens["input_ids"]) + MAX_NEW_TOKENS >= CONTEXT_WINDOW:
         print("Token budget exceeded. Rebuilding prompt...")
         k -= 1
-        context = get_context_from_index(loaded_index, query, k=k)
+        context = build_context_from_sources(retrieved_sources)
         prompt = build_prompt(context, query)
         messages = [
                 {"role": "user", "content": f"{prompt} /no_think"},
@@ -178,12 +135,9 @@ def generate_answer(
     return clean_answer
 
 
-def get_context_from_index(
-        index: BM25,
-        query: str,
-        k: int) -> str:
-
-    retrieved_sources = retrieve_sources(index, query, k)
+def build_context_from_sources(
+        retrieved_sources: List[MinimalSource]
+        ) -> str:
 
     context = ""
 
