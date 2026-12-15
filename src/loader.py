@@ -4,6 +4,7 @@ from pathlib import Path
 from pydantic import BaseModel, ValidationError
 from typing import TypeVar
 from .exceptions import LoadingError
+from transformers import pipeline, TextGenerationPipeline
 
 
 T = TypeVar("T", bound=BaseModel)
@@ -27,7 +28,7 @@ def load_json(filepath: str, model: type[T]) -> T:
     try:
         with open(filepath, "r", encoding="utf-8") as file:
             json_text = file.read()
-    except (OSError, UnicodeDecodeError) as e:
+    except (OSError, UnicodeError) as e:
         raise LoadingError(f"{e}") from e
 
     try:
@@ -72,3 +73,33 @@ def load_index() -> BM25:
         raise LoadingError("The index in data/processed/ has no chunk data. "
                            "Run the command index again.")
     return reloaded_retriever
+
+
+def load_generator() -> TextGenerationPipeline:
+    """Initialize the language model for answer generation.
+
+    Load the Qwen3-0.6B model and its tokenizer into a text
+    generation pipeline configured for CPU inference, using
+    automatic data type selection.
+
+    Returns:
+        The initialized text generation pipeline.
+
+    Raises:
+        LoadingError: If an operating system error occurs while
+            downloading or loading the model or its tokenizer.
+    """
+
+    model_name = "Qwen/Qwen3-0.6B"
+
+    try:
+        generator: TextGenerationPipeline = pipeline(
+            "text-generation",
+            model_name,
+            dtype="auto",
+            device="cpu",
+        )
+    except OSError as e:
+        raise LoadingError(f"{e}") from e
+
+    return generator

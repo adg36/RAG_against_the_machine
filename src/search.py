@@ -88,7 +88,7 @@ def search_dataset(dataset_path: str, k: int, save_directory: str) -> None:
     json_text = output_text.model_dump_json(indent=2)
     try:
         filepath.write_text(json_text, encoding="utf-8")
-    except OSError as e:
+    except (OSError, UnicodeError) as e:
         raise LoadingError(f"{e}") from e
 
     print(f"Saved student_search_results to {filepath}")

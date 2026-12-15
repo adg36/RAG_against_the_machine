@@ -1,3 +1,10 @@
+"""Provide the command-line interface for the RAG application.
+
+Expose indexing, retrieval, evaluation and answer-generation commands
+through Python Fire. Handle application-specific errors and terminate
+with a nonzero exit status when a command fails.
+"""
+
 import fire
 import sys
 from typing_extensions import Any, Dict
@@ -21,5 +28,5 @@ if __name__ == "__main__":
     try:
         fire.Fire(component=commands)
     except RagError as e:
-        print(f"ERROR: {e}")
+        print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(1)

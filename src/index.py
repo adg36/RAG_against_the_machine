@@ -39,7 +39,9 @@ def index(max_chunk_size: int) -> None:
         max_chunk_size: Maximum chunk size in characters.
 
     Raises:
-        LoadingError: If no supported files are found in the corpus.
+        LoadingError: If no supported files are found, the collection
+            is empty, a source file cannot be read or decoded,
+            or the index cannot be saved.
     """
 
     corpus = Path("data/raw")
@@ -63,7 +65,10 @@ def index(max_chunk_size: int) -> None:
         desc=f"{'Chunking:':<12}", total=len(all_filepaths), unit=" files")
 
     for filepath in all_filepaths:
-        text = filepath.read_text(encoding="utf-8")
+        try:
+            text = filepath.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as e:
+            raise LoadingError(f"{e}\nFilepath: {filepath}") from e
         if filepath.name.endswith(".py"):
             chunks = perform_doc_chunking(
                 text, filepath, "python", max_chunk_size, chunk_overlap)
@@ -104,7 +109,11 @@ def index(max_chunk_size: int) -> None:
     retriever.index(tokenized_collection)
 
     # Save index
-    retriever.save(output_dir, corpus=chunk_store)
+    try:
+        retriever.save(
+            output_dir, corpus=chunk_store, raise_on_serialization_error=True)
+    except (OSError, TypeError, UnicodeError) as e:
+        raise LoadingError(f"{e}") from e
 
     print(
         f"Ingestion complete! Indexed {len(collection)}"
