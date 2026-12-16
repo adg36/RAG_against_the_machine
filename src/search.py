@@ -31,10 +31,13 @@ def search(query: str, k: int) -> None:
     loaded_index = load_index()
     retrieved_sources = retrieve_sources(loaded_index, query, k)
 
-    for source in retrieved_sources:
-        print(
-            f"{source.file_path} [{source.first_character_index}:"
-            f"{source.last_character_index}]")
+    if not retrieved_sources:
+        print("No relevant sources found.")
+    else:
+        for source in retrieved_sources:
+            print(
+                f"{source.file_path} [{source.first_character_index}:"
+                f"{source.last_character_index}]")
 
 
 def search_dataset(dataset_path: str, k: int, save_directory: str) -> None:
