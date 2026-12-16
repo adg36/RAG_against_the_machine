@@ -34,11 +34,16 @@ def load_json(filepath: str, model: type[T]) -> T:
     try:
         validated_json = model.model_validate_json(json_text)
     except ValidationError as e:
-        print(f"{e.error_count()} error(s) detected. "
-              "Showing the first 5:")
-        for error in e.errors()[:5]:
-            print(error['loc'], error['msg'], error['type'])
-        print(f"... {e.error_count() - 5} additional errors omitted.")
+        if e.error_count() > 5:
+            print(f"{e.error_count()} errors detected. "
+                  "Showing the first 5:")
+            for error in e.errors()[:5]:
+                print(error['loc'], error['msg'], error['type'])
+            print(f"... {e.error_count() - 5} additional errors omitted.")
+        else:
+            print(f"{e.error_count()} error(s) detected.")
+            for error in e.errors():
+                print(error['loc'], error['msg'], error['type'])
         raise LoadingError(
             "Could not validate JSON file."
         ) from e
